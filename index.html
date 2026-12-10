@@ -1,12 +1,78 @@
+
 <!doctype html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>EchoTrace</title>
+    <meta name="theme-color" content="#05070b" />
+
+    <title>EchoTrace — Digital Footprint Recovery Tool</title>
+    <meta
+      name="description"
+      content="EchoTrace is a privacy-first digital footprint recovery tool that helps you reconstruct your own lost online history from information you provide and traceable public sources."
+    />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
+    <link rel="canonical" href="https://www.echo-trace.com/" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="EchoTrace" />
+    <meta property="og:title" content="EchoTrace — Reconstruct Your Digital History" />
+    <meta
+      property="og:description"
+      content="A privacy-first self-recovery workspace to rebuild your own digital footprint from info you provide plus traceable public sources."
+    />
+    <meta property="og:url" content="https://www.echo-trace.com/" />
+    <meta property="og:image" content="https://www.echo-trace.com/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="EchoTrace — Reconstruct Your Digital History" />
+
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="EchoTrace — Reconstruct Your Digital History" />
+    <meta
+      name="twitter:description"
+      content="A privacy-first self-recovery workspace to rebuild your own digital footprint from info you provide plus traceable public sources."
+    />
+    <meta name="twitter:image" content="https://www.echo-trace.com/og-image.png" />
+
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "EchoTrace",
+        "url": "https://www.echo-trace.com/",
+        "description": "A privacy-first digital footprint recovery tool for reconstructing your own online history from information you provide and traceable public sources.",
+        "applicationCategory": "SecurityApplication",
+        "operatingSystem": "Web",
+        "brand": {
+          "@type": "Brand",
+          "name": "EchoTrace"
+        },
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        }
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
+
+    <!-- Anam AI voice/video agent widget -->
+    <anam-agent
+      agent-id="7c3dab43-bb5b-4a18-9974-fa2823ef395c"
+      api-base-url="https://lab.anam.ai"
+    ></anam-agent>
+    <!-- Pinned to an exact version with Subresource Integrity so the third-party
+         script cannot change without a deliberate update here. To upgrade, bump the
+         version and recompute: curl -s URL | openssl dgst -sha384 -binary | openssl base64 -A -->
+    <script
+      src="https://unpkg.com/@anam-ai/agent-widget@0.8.0/dist/index.umd.js"
+      integrity="sha384-4Z4FU2wuqWvykHhn4qPvZSyoJJRV7yuRD7/PSD4DhSJvg0Z+vg8W/PH2s+rO9Yo8"
+      crossorigin="anonymous"
+      async
+    ></script>
   </body>
 </html>
