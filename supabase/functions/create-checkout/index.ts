@@ -1,31 +1,9 @@
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts'
-import Stripe from 'npm:stripe@22.5.0'
 import { adminClient, assertRequest, authenticatedUser, corsHeaders, HttpError, json } from '../_shared/billing.ts'
+import { CURRENCY, link, paypal, RECOVERY_PRICE, vaultPlanId } from '../_shared/paypal.ts'
 
-const stripe = new Stripe(Deno.env.get('STRIPE_SECRET_KEY') ?? '')
-
-function checkoutErrorMessage(error: unknown) {
-  if (error instanceof HttpError) return error.message
-  if (!(error instanceof Error)) return 'Checkout could not be started.'
-
-  // Stripe's raw message can contain account-specific object IDs. Return only
-  // a short, actionable diagnostic that is safe to show to the signed-in user.
-  const message = error.message.toLowerCase()
-  if (message.includes('invalid api key') || message.includes('api key provided')) {
-    return 'Stripe rejected the saved secret key. In Supabase, replace STRIPE_SECRET_KEY with your Stripe Test-mode key (sk_test_…).'
-  }
-  if (message.includes('no such price') || message.includes('price') && message.includes('does not exist')) {
-    return 'Stripe cannot find this plan price. Make sure the Stripe secret key and this plan’s Price ID are both from Test mode.'
-  }
-  if (message.includes('test mode') || message.includes('live mode')) {
-    return 'Stripe Test mode and Live mode are mixed. Use a Stripe Test-mode secret key with Test-mode Price IDs.'
-  }
-  if (message.includes('not activated') || message.includes('capabilities')) {
-    return 'Stripe cannot accept payments for this account yet. Finish the required Stripe account activation steps.'
-  }
-  return 'Stripe could not start checkout. Check the Stripe account setup and try again.'
-}
-
+// Starts a PayPal checkout and returns the PayPal page to send the buyer to.
+// Nothing is unlocked here; confirm-checkout checks the payment with PayPal first.
 Deno.serve(async (request) => {
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: corsHeaders(request) })
   try {
@@ -35,53 +13,63 @@ Deno.serve(async (request) => {
     if (!consentedAt || Number.isNaN(Date.parse(consentedAt))) throw new HttpError(400, 'Please review and accept the purchase terms before checkout.')
     if (plan !== 'recovery' && plan !== 'vault') throw new HttpError(400, 'Choose a valid plan.')
 
-    const priceId = Deno.env.get(plan === 'recovery' ? 'STRIPE_RECOVERY_PRICE_ID' : 'STRIPE_VAULT_PRICE_ID')
-    const siteUrl = Deno.env.get('SITE_URL') ?? 'https://echo-trace.com'
-    if (!priceId || !Deno.env.get('STRIPE_SECRET_KEY')) throw new HttpError(500, 'Billing is not configured.')
-
+    const siteUrl = Deno.env.get('SITE_URL') ?? 'https://www.echo-trace.com'
+    const returnUrl = `${siteUrl}/billing/complete?provider=paypal&plan=${plan}`
+    const cancelUrl = `${siteUrl}/#pricing`
     const admin = adminClient()
-    const { data: billing } = await admin.from('billing_entitlements').select('stripe_customer_id,recovery_owned,subscription_status').eq('user_id', user.id).maybeSingle()
+    const { data: billing } = await admin.from('billing_entitlements').select('recovery_owned,subscription_status').eq('user_id', user.id).maybeSingle()
     if (plan === 'recovery' && billing?.recovery_owned) throw new HttpError(409, 'Recovery is already unlocked.')
     if (plan === 'vault' && ['active', 'trialing'].includes(billing?.subscription_status ?? '')) throw new HttpError(409, 'Vault is already active.')
 
-    let customerId = billing?.stripe_customer_id as string | undefined
-    if (!customerId) {
-      const customer = await stripe.customers.create({ email: user.email, metadata: { supabase_user_id: user.id } })
-      customerId = customer.id
-      const { error } = await admin.from('billing_entitlements').upsert({ user_id: user.id, stripe_customer_id: customerId }, { onConflict: 'user_id' })
-      if (error) throw new HttpError(500, 'Billing profile could not be created.')
+    const { error: consentError } = await admin.from('billing_entitlements').upsert({ user_id: user.id, billing_consent_at: new Date(consentedAt).toISOString() }, { onConflict: 'user_id' })
+    if (consentError) throw new HttpError(500, 'Your purchase could not be started.')
+
+    if (plan === 'recovery') {
+      const order = await paypal<{ links: { href: string; rel: string }[] }>('/v2/checkout/orders', {
+        method: 'POST',
+        body: {
+          intent: 'CAPTURE',
+          purchase_units: [{
+            reference_id: 'recovery',
+            custom_id: user.id,
+            description: 'EchoTrace Recovery (one-time purchase)',
+            amount: { currency_code: CURRENCY, value: RECOVERY_PRICE },
+          }],
+          payment_source: {
+            paypal: {
+              experience_context: {
+                brand_name: 'EchoTrace',
+                user_action: 'PAY_NOW',
+                shipping_preference: 'NO_SHIPPING',
+                return_url: returnUrl,
+                cancel_url: cancelUrl,
+              },
+            },
+          },
+        },
+      })
+      return json(request, 200, { url: link(order.links, 'payer-action', 'approve') })
     }
 
-    const session = await stripe.checkout.sessions.create({
-      customer: customerId,
-      mode: plan === 'vault' ? 'subscription' : 'payment',
-      line_items: [{ price: priceId, quantity: 1 }],
-      success_url: `${siteUrl}/billing/complete?session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${siteUrl}/#pricing`,
-      allow_promotion_codes: true,
-      consent_collection: { terms_of_service: 'required' },
-      client_reference_id: user.id,
-      metadata: { supabase_user_id: user.id, plan, billing_terms_version: '2026-09-28', billing_consent_at: consentedAt },
-      ...(plan === 'vault' ? { subscription_data: { metadata: { supabase_user_id: user.id, plan, billing_terms_version: '2026-09-28', billing_consent_at: consentedAt } } } : {}),
-      custom_text: {
-        submit: {
-          message: plan === 'vault'
-            ? 'Vault is $7.99 per month and renews automatically until canceled. By completing checkout, you agree to the Terms of Use and Refund & Cancellation Policy.'
-            : 'Recovery is a one-time $19.99 purchase. By completing checkout, you agree to the Terms of Use and Refund & Cancellation Policy.',
+    const subscription = await paypal<{ links: { href: string; rel: string }[] }>('/v1/billing/subscriptions', {
+      method: 'POST',
+      body: {
+        plan_id: await vaultPlanId(admin),
+        custom_id: user.id,
+        subscriber: user.email ? { email_address: user.email } : undefined,
+        application_context: {
+          brand_name: 'EchoTrace',
+          user_action: 'SUBSCRIBE_NOW',
+          shipping_preference: 'NO_SHIPPING',
+          return_url: returnUrl,
+          cancel_url: cancelUrl,
         },
       },
     })
-    if (!session.url) throw new HttpError(500, 'Checkout could not be created.')
-    return json(request, 200, { url: session.url })
+    return json(request, 200, { url: link(subscription.links, 'approve') })
   } catch (error) {
     const status = error instanceof HttpError ? error.status : 500
-    const stripeError = error as { type?: unknown; code?: unknown; requestId?: unknown }
-    console.error('create-checkout failed', {
-      message: error instanceof Error ? error.message : 'Unknown error',
-      type: typeof stripeError.type === 'string' ? stripeError.type : undefined,
-      code: typeof stripeError.code === 'string' ? stripeError.code : undefined,
-      requestId: typeof stripeError.requestId === 'string' ? stripeError.requestId : undefined,
-    })
-    return json(request, status, { error: checkoutErrorMessage(error) })
+    console.error('create-checkout failed', error instanceof Error ? error.message : 'Unknown error')
+    return json(request, status, { error: error instanceof HttpError ? error.message : 'Checkout could not be started.' })
   }
 })
