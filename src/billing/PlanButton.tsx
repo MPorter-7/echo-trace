@@ -42,7 +42,7 @@ export function PlanButton({ plan, children, className }: { plan: BillingPlan; c
   return (
     <>
       <button type="button" onClick={() => void choose()} disabled={working} className={className}>
-        {working ? 'Opening secure checkout…' : children}
+        {working ? 'Opening PayPal…' : children}
       </button>
       {confirmOpen && plan !== 'free' && (
         <div className="fixed inset-0 z-[100] grid place-items-center bg-black/70 p-5" role="dialog" aria-modal="true" aria-labelledby="checkout-consent-title">
@@ -55,6 +55,7 @@ export function PlanButton({ plan, children, className }: { plan: BillingPlan; c
               {plan === 'vault'
                 ? 'Vault costs $7.99 per month and renews automatically each month until you cancel. Cancellation stops future renewals; access normally continues through the period already paid.'
                 : 'Recovery costs $19.99 as a one-time purchase.'}
+              {' '}You will finish paying securely on PayPal, then come back here.
             </p>
             <label className="mt-6 flex items-start gap-3 text-body-s leading-relaxed text-slate-300">
               <input
@@ -72,7 +73,7 @@ export function PlanButton({ plan, children, className }: { plan: BillingPlan; c
                 Go back
               </button>
               <button type="button" onClick={() => void confirmCheckout()} disabled={!consent || working} className="rounded-pill bg-cyan-300 px-5 py-3 text-body-s font-semibold text-midnight disabled:cursor-not-allowed disabled:opacity-50">
-                {working ? 'Opening checkout…' : 'Continue to secure checkout'}
+                {working ? 'Opening PayPal…' : 'Continue to PayPal'}
               </button>
             </div>
           </div>

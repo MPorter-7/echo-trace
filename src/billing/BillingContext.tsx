@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from '../auth/AuthContext'
 import { supabase } from '../lib/supabase'
 
@@ -10,6 +10,8 @@ interface BillingRow {
   current_period_end: string | null
   cancel_at_period_end: boolean
   stripe_customer_id: string | null
+  payment_provider: string | null
+  paypal_subscription_id: string | null
 }
 
 interface BillingContextValue {
@@ -31,10 +33,20 @@ export function BillingProvider({ children }: { children: React.ReactNode }) {
   const refresh = useCallback(async () => {
     if (!supabase || !user) { setBilling(null); setLoading(false); return }
     setLoading(true)
-    const { data } = await supabase.from('billing_entitlements').select('recovery_owned,subscription_status,current_period_end,cancel_at_period_end,stripe_customer_id').maybeSingle()
+    const { data } = await supabase.from('billing_entitlements').select('recovery_owned,subscription_status,current_period_end,cancel_at_period_end,stripe_customer_id,payment_provider,paypal_subscription_id').maybeSingle()
     setBilling((data as BillingRow | null) ?? null)
     setLoading(false)
   }, [user])
+
+  // Vault renewals and cancellations happen on PayPal, so check its status
+  // with PayPal once per visit and reload the row if anything changed.
+  const syncedFor = useRef<string | null>(null)
+  useEffect(() => {
+    const subscriptionId = billing?.paypal_subscription_id
+    if (!supabase || !subscriptionId || syncedFor.current === subscriptionId) return
+    syncedFor.current = subscriptionId
+    void supabase.functions.invoke('confirm-checkout', { method: 'POST', body: { sync: true } }).then(({ error }) => { if (!error) void refresh() })
+  }, [billing?.paypal_subscription_id, refresh])
 
   useEffect(() => { void refresh() }, [refresh])
 
