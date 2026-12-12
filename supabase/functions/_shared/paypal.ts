@@ -98,32 +98,5 @@ export async function vaultPlanId(admin: SupabaseClient) {
   return plan.id
 }
 
-export type PayPalSubscription = {
-  id: string
-  plan_id: string
-  status: 'APPROVAL_PENDING' | 'APPROVED' | 'ACTIVE' | 'SUSPENDED' | 'CANCELLED' | 'EXPIRED'
-  custom_id?: string
-  billing_info?: { next_billing_time?: string; last_payment?: { time?: string } }
-}
-
-// Turns PayPal's subscription state into EchoTrace's entitlement fields.
-// A canceled Vault keeps access until the end of the month already paid.
-export function subscriptionFields(subscription: PayPalSubscription, storedPeriodEnd: string | null) {
-  const nextBilling = subscription.billing_info?.next_billing_time ?? null
-  const lastPayment = subscription.billing_info?.last_payment?.time
-  const paidThrough = storedPeriodEnd ?? (lastPayment ? new Date(new Date(lastPayment).setMonth(new Date(lastPayment).getMonth() + 1)).toISOString() : null)
-  switch (subscription.status) {
-    case 'ACTIVE':
-      return { subscription_status: 'active', current_period_end: nextBilling, cancel_at_period_end: false }
-    case 'CANCELLED': {
-      const stillPaid = paidThrough !== null && new Date(paidThrough).getTime() > Date.now()
-      return { subscription_status: stillPaid ? 'active' : 'canceled', current_period_end: paidThrough, cancel_at_period_end: true }
-    }
-    case 'SUSPENDED':
-      return { subscription_status: 'past_due', current_period_end: storedPeriodEnd, cancel_at_period_end: false }
-    case 'EXPIRED':
-      return { subscription_status: 'canceled', current_period_end: storedPeriodEnd, cancel_at_period_end: false }
-    default:
-      return { subscription_status: 'incomplete', current_period_end: storedPeriodEnd, cancel_at_period_end: false }
-  }
-}
+export { captureState, PENDING_VAULT_REUSE_MS, subscriptionFields } from './paypalAccess.ts'
+export type { CaptureState, PayPalSubscription } from './paypalAccess.ts'
