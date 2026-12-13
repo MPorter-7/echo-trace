@@ -300,7 +300,7 @@ export class MboxAnalyzer {
 
     this.candidateMessages += 1
     const seen = dateOnly(message.date)
-    const finding = this.findings.get(sender.domain) ?? {
+    const finding: MutableFinding = this.findings.get(sender.domain) ?? {
       serviceName: serviceNameFromDomain(sender.domain),
       senderDomain: sender.domain,
       evidenceCounts: emptyEvidenceCounts(),
