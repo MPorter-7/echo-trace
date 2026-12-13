@@ -32,7 +32,14 @@ export function BillingCompletePage() {
       // PayPal can take a few seconds to start a new subscription, so retry briefly.
       for (let attempt = 0; attempt < 8 && !cancelled; attempt += 1) {
         if (!supabase) return
-        const { error } = await supabase.functions.invoke('confirm-checkout', { method: 'POST', body })
+        const { data, error } = await supabase.functions.invoke('confirm-checkout', { method: 'POST', body })
+        if (!error && (data as { pending?: boolean } | null)?.pending) {
+          // PayPal took the payment but is still holding it. EchoTrace checks
+          // again on later visits and unlocks Recovery once PayPal clears it.
+          setMessage('PayPal is still processing your payment. Recovery unlocks by itself once PayPal clears it, usually within a few days.')
+          await refresh()
+          return
+        }
         if (!error) { await refresh(); return }
         await new Promise((resolve) => window.setTimeout(resolve, 2000))
       }

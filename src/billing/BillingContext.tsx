@@ -12,6 +12,22 @@ interface BillingRow {
   stripe_customer_id: string | null
   payment_provider: string | null
   paypal_subscription_id: string | null
+  paypal_order_id: string | null
+  paypal_pending_subscription_id: string | null
+}
+
+// Matches the evidence-upload rule in the database: a Vault month counts until
+// its paid-through date plus three days, so a renewal PayPal has not reported
+// yet does not lock out a paying customer.
+const VAULT_GRACE_MS = 3 * 24 * 60 * 60 * 1000
+// While the site is open, PayPal changes (renewals, cancels, a held payment that
+// clears) are picked up this often, and whenever the tab comes back into view.
+const SYNC_EVERY_MS = 10 * 60 * 1000
+
+export function vaultIsPaid(row: Pick<BillingRow, 'subscription_status' | 'current_period_end'> | null, now = Date.now()) {
+  if (!row || !['active', 'trialing'].includes(row.subscription_status)) return false
+  if (!row.current_period_end) return true
+  return Date.parse(row.current_period_end) + VAULT_GRACE_MS > now
 }
 
 interface BillingContextValue {
@@ -33,20 +49,35 @@ export function BillingProvider({ children }: { children: React.ReactNode }) {
   const refresh = useCallback(async () => {
     if (!supabase || !user) { setBilling(null); setLoading(false); return }
     setLoading(true)
-    const { data } = await supabase.from('billing_entitlements').select('recovery_owned,subscription_status,current_period_end,cancel_at_period_end,stripe_customer_id,payment_provider,paypal_subscription_id').maybeSingle()
+    const { data } = await supabase.from('billing_entitlements').select('recovery_owned,subscription_status,current_period_end,cancel_at_period_end,stripe_customer_id,payment_provider,paypal_subscription_id,paypal_order_id,paypal_pending_subscription_id').maybeSingle()
     setBilling((data as BillingRow | null) ?? null)
     setLoading(false)
   }, [user])
 
-  // Vault renewals and cancellations happen on PayPal, so check its status
-  // with PayPal once per visit and reload the row if anything changed.
-  const syncedFor = useRef<string | null>(null)
+  // Renewals, cancellations and held payments are settled on PayPal, so check
+  // with PayPal when the site opens, every few minutes while it stays open, and
+  // whenever the tab comes back into view. The database also stops counting a
+  // Vault month once it has run out, so access never depends on this alone.
+  const needsSync = Boolean(billing?.paypal_subscription_id || billing?.paypal_pending_subscription_id || (billing?.paypal_order_id && !billing.recovery_owned))
+  const syncing = useRef(false)
+  const lastSync = useRef(0)
   useEffect(() => {
-    const subscriptionId = billing?.paypal_subscription_id
-    if (!supabase || !subscriptionId || syncedFor.current === subscriptionId) return
-    syncedFor.current = subscriptionId
-    void supabase.functions.invoke('confirm-checkout', { method: 'POST', body: { sync: true } }).then(({ error }) => { if (!error) void refresh() })
-  }, [billing?.paypal_subscription_id, refresh])
+    if (!supabase || !user || !needsSync) return
+    const client = supabase
+    const sync = () => {
+      if (syncing.current || Date.now() - lastSync.current < 30_000) return
+      syncing.current = true
+      lastSync.current = Date.now()
+      void client.functions.invoke('confirm-checkout', { method: 'POST', body: { sync: true } })
+        .then(({ data, error }) => { if (!error && (data as { synced?: boolean } | null)?.synced) void refresh() })
+        .finally(() => { syncing.current = false })
+    }
+    sync()
+    const timer = window.setInterval(sync, SYNC_EVERY_MS)
+    const onVisible = () => { if (document.visibilityState === 'visible') sync() }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', onVisible) }
+  }, [needsSync, refresh, user])
 
   useEffect(() => { void refresh() }, [refresh])
 
@@ -69,7 +100,7 @@ export function BillingProvider({ children }: { children: React.ReactNode }) {
 
   const startCheckout = useCallback((plan: 'recovery' | 'vault', consentedAt: string) => invoke('create-checkout', { plan, consentedAt }), [invoke])
   const openPortal = useCallback(() => invoke('create-billing-portal'), [invoke])
-  const plan: BillingPlan = ['active', 'trialing'].includes(billing?.subscription_status ?? '') ? 'vault' : billing?.recovery_owned ? 'recovery' : 'free'
+  const plan: BillingPlan = vaultIsPaid(billing) ? 'vault' : billing?.recovery_owned ? 'recovery' : 'free'
   const value = useMemo(() => ({ plan, billing, loading, refresh, startCheckout, openPortal }), [billing, loading, openPortal, plan, refresh, startCheckout])
   return <BillingContext.Provider value={value}>{children}</BillingContext.Provider>
 }
