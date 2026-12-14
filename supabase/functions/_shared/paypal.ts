@@ -1,5 +1,6 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.100.0'
 import { HttpError } from './billing.ts'
+import { paypalRequestId } from './paypalAccess.ts'
 
 // PayPal settings come from Supabase Edge Function secrets:
 //   PAYPAL_CLIENT_ID, PAYPAL_CLIENT_SECRET, PAYPAL_MODE ("live" or "sandbox")
@@ -42,7 +43,7 @@ async function accessToken() {
 
 export async function paypal<T = Record<string, unknown>>(path: string, init: { method?: string; body?: unknown; requestId?: string } = {}): Promise<T> {
   const headers: Record<string, string> = { Authorization: `Bearer ${await accessToken()}`, 'Content-Type': 'application/json', Prefer: 'return=representation' }
-  if (init.requestId) headers['PayPal-Request-Id'] = init.requestId
+  if (init.requestId) headers['PayPal-Request-Id'] = await paypalRequestId(init.requestId)
   const response = await fetch(`${apiBase()}${path}`, { method: init.method ?? 'GET', headers, body: init.body === undefined ? undefined : JSON.stringify(init.body) })
   const text = await response.text()
   const data = text ? JSON.parse(text) : {}
@@ -98,5 +99,5 @@ export async function vaultPlanId(admin: SupabaseClient) {
   return plan.id
 }
 
-export { captureState, PENDING_VAULT_REUSE_MS, subscriptionFields } from './paypalAccess.ts'
+export { captureState, PENDING_VAULT_REUSE_MS, paypalRequestId, subscriptionFields } from './paypalAccess.ts'
 export type { CaptureState, PayPalSubscription } from './paypalAccess.ts'
