@@ -1,4 +1,4 @@
-// Pure helpers (no network, no Deno) so they can be checked on their own.
+// Pure helpers (no network, no Deno APIs) so they can be checked on their own.
 
 export type PayPalSubscription = {
   id: string
@@ -10,10 +10,28 @@ export type PayPalSubscription = {
   billing_info?: { next_billing_time?: string; last_payment?: { time?: string } }
 }
 
-function oneMonthAfter(time: string) {
+// One calendar month later, kept inside the target month: January 31 becomes
+// February 28 (or 29), not March 3.
+export function oneMonthAfter(time: string) {
   const date = new Date(time)
+  const day = date.getUTCDate()
+  date.setUTCDate(1)
   date.setUTCMonth(date.getUTCMonth() + 1)
+  const lastDay = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate()
+  date.setUTCDate(Math.min(day, lastDay))
   return date.toISOString()
+}
+
+// PayPal accepts a PayPal-Request-Id of at most 38 characters and recommends a
+// UUID. A key that fits is sent as it is; a longer one is turned into a UUID made
+// from its SHA-256 hash, so the same key always gives the same id and repeats
+// are still recognised by PayPal.
+export const PAYPAL_REQUEST_ID_MAX = 38
+export async function paypalRequestId(key: string) {
+  if (key.length <= PAYPAL_REQUEST_ID_MAX) return key
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key)))
+  const hex = Array.from(digest.slice(0, 16), (byte) => byte.toString(16).padStart(2, '0')).join('')
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`
 }
 
 function latest(...times: (string | null | undefined)[]) {
