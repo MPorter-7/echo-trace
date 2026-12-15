@@ -1,5 +1,7 @@
 # EchoTrace
 
+[![NexusBro QA Score](https://nexusbro.com/api/badge/echo-trace.com)](https://nexusbro.com/scores/echo-trace.com?source=badge&utm_source=score_badge&utm_medium=readme)
+
 EchoTrace is a privacy-first self-recovery workspace for reconstructing your own digital history from information you provide and traceable public sources.
 
 > Recover, reconstruct, and reclaim your lost online history — free, ethical, and transparent.
