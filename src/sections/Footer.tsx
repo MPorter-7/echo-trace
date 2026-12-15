@@ -81,6 +81,10 @@ export function Footer() {
             &copy; 2026 EchoTrace. All rights reserved.
           </span>
         </div>
+
+        <div className="mt-6 flex justify-center">
+          <a href="https://nexusbro.com/scores/echo-trace.com?source=badge&utm_source=score_badge&utm_medium=embed"><img src="https://nexusbro.com/api/badge/echo-trace.com" alt="NexusBro QA Score for echo-trace.com" width="220" height="32" /></a>
+        </div>
       </div>
     </footer>
   )
