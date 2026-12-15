@@ -13,6 +13,6 @@ describe('Public legal pages', () => {
     expect(legalPages).toContain('locally in your browser')
     expect(legalPages).not.toContain('gmail.readonly')
     expect(legalPages).toContain('Data retention')
-    expect(legalPages).toContain('mporter84@email.com')
+    expect(legalPages).toContain('support@echo-trace.com')
   })
 })
