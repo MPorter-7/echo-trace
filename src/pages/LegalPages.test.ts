@@ -4,8 +4,9 @@ import { describe, expect, it } from 'vitest'
 const legalPages = readFileSync(new URL('./LegalPages.tsx', import.meta.url), 'utf8')
 
 describe('Public legal pages', () => {
-  it('discloses that legal review is still pending', () => {
-    expect(legalPages).toMatch(/pending legal review/i)
+  it('shows no draft or pending-review notice on the live pages', () => {
+    expect(legalPages).not.toMatch(/pending legal review/i)
+    expect(legalPages).not.toMatch(/before commercial launch/i)
   })
 
   it('publishes privacy content covering local email-history and saved-login imports', () => {
