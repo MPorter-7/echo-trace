@@ -6,6 +6,7 @@ import { BillingProvider } from './billing/BillingContext'
 import { Home } from './pages/Home'
 import { ProtectedRoute, PublicOnlyRoute } from './auth/RouteGuards'
 import { AgentVisibility } from './components/AgentVisibility'
+import { PageTitle } from './components/PageTitle'
 
 const LoginPage = lazy(() => import('./pages/auth/LoginPage').then((module) => ({ default: module.LoginPage })))
 const SignupPage = lazy(() => import('./pages/auth/SignupPage').then((module) => ({ default: module.SignupPage })))
@@ -38,6 +39,7 @@ export default function App() {
   return (
     <BrowserRouter>
       <AgentVisibility />
+      <PageTitle />
       <AuthProvider>
         <BillingProvider>
         <Suspense fallback={<RouteLoading />}><Routes>

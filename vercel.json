@@ -18,6 +18,7 @@
   "rewrites": [
     { "source": "/privacy", "destination": "/privacy/index.html" },
     { "source": "/terms", "destination": "/terms/index.html" },
+    { "source": "/refunds", "destination": "/refunds/index.html" },
     { "source": "/find-old-accounts", "destination": "/find-old-accounts/index.html" },
     { "source": "/(.*)", "destination": "/index.html" }
   ]

@@ -11,43 +11,14 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import puppeteer from 'puppeteer';
+import { ROUTE_META } from './route-meta.mjs';
 
 const DIST_DIR = path.resolve('dist');
 const PORT = 4173;
 
 // Public routes worth prerendering for search engines and AI crawlers.
 // Add more paths here later if you add more public marketing/legal pages.
-const ROUTES = ['/', '/privacy', '/terms', '/find-old-accounts'];
-
-// Routes with their own search title/description. `heading` is text that must
-// be on the page before it is saved, so a loading screen is never captured.
-const ROUTE_META = {
-  '/find-old-accounts': {
-    title: 'How to Find Your Old Usernames and Forgotten Accounts | EchoTrace',
-    description:
-      'Seven free ways to find your old usernames and forgotten online accounts, using your email, saved passwords, and a few simple searches.',
-    heading: 'How to Find Your Old Usernames and Forgotten Accounts',
-  },
-};
-
-function applyRouteMeta(html, route, { title, description }) {
-  const url = `https://www.echo-trace.com${route}`;
-  const edits = [
-    [/<title>[^<]*<\/title>/, `<title>${title}</title>`],
-    [/(<link rel="canonical" href=")[^"]*/, `$1${url}`],
-    [/(<meta property="og:url" content=")[^"]*/, `$1${url}`],
-    [/(<meta property="og:type" content=")[^"]*/, '$1article'],
-    [/(<meta name="description" content=")[^"]*/, `$1${description}`],
-    [/(<meta property="og:title" content=")[^"]*/, `$1${title}`],
-    [/(<meta property="og:description" content=")[^"]*/, `$1${description}`],
-    [/(<meta name="twitter:title" content=")[^"]*/, `$1${title}`],
-    [/(<meta name="twitter:description" content=")[^"]*/, `$1${description}`],
-  ];
-  return edits.reduce((result, [pattern, replacement]) => {
-    if (!pattern.test(result)) throw new Error(`Could not set ${pattern} for ${route}`);
-    return result.replace(pattern, replacement);
-  }, html);
-}
+const ROUTES = ['/', ...Object.keys(ROUTE_META)];
 
 const MIME_TYPES = {
   '.html': 'text/html',
@@ -62,9 +33,17 @@ const MIME_TYPES = {
 
 function startStaticServer() {
   const server = createServer(async (req, res) => {
-    let filePath = path.join(DIST_DIR, req.url === '/' ? 'index.html' : req.url);
-    if (!existsSync(filePath) || filePath.endsWith('/')) {
-      filePath = path.join(DIST_DIR, 'index.html');
+    // Route pages written by `vite build` already carry their own search details.
+    const route = Object.keys(ROUTE_META).find((known) => known === req.url);
+    let filePath = path.join(DIST_DIR, 'index.html');
+    if (route) {
+      filePath = path.join(DIST_DIR, route, 'index.html');
+    } else {
+      // Only serve real files that sit inside dist/; anything else gets the app.
+      const requested = path.resolve(DIST_DIR, `.${req.url}`);
+      if (requested.startsWith(DIST_DIR + path.sep) && existsSync(requested) && !req.url.endsWith('/')) {
+        filePath = requested;
+      }
     }
     try {
       const data = await readFile(filePath);
@@ -94,29 +73,14 @@ async function prerenderRoute(browser, route, attempt = 1) {
       { timeout: 30000 }
     );
 
-    const meta = ROUTE_META[route];
-    if (meta) {
-      await page.waitForFunction(
-        (heading) => document.querySelector('h1')?.textContent?.includes(heading),
-        { timeout: 30000 },
-        meta.heading
-      );
-    }
+    // Don't save a loading screen: wait for the page's real heading.
+    await page.waitForFunction(() => document.querySelector('h1'), { timeout: 30000 });
 
     // Small buffer for any final paint/layout.
     await new Promise((r) => setTimeout(r, 500));
 
-    let html = await page.content();
+    const html = await page.content();
     await page.close();
-
-    if (meta) return applyRouteMeta(html, route, meta);
-
-    // The canonical/OG URL in the template is hardcoded to the homepage.
-    // Swap it for this route's actual URL so each page doesn't look
-    // like a duplicate of the homepage to search engines.
-    const routeUrl = route === '/' ? 'https://www.echo-trace.com/' : `https://www.echo-trace.com${route}/`;
-    html = html.replaceAll('https://www.echo-trace.com/', routeUrl);
-
     return html;
   } catch (err) {
     await page.close().catch(() => {});
