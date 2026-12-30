@@ -27,6 +27,7 @@ const SettingsPage = lazy(() => import('./pages/dashboard/SettingsPage').then((m
 const PrivacyPage = lazy(() => import('./pages/LegalPages').then((module) => ({ default: module.PrivacyPage })))
 const TermsPage = lazy(() => import('./pages/LegalPages').then((module) => ({ default: module.TermsPage })))
 const RefundPolicyPage = lazy(() => import('./pages/RefundPolicyPage').then((module) => ({ default: module.RefundPolicyPage })))
+const FindOldAccountsPage = lazy(() => import('./pages/FindOldAccountsPage').then((module) => ({ default: module.FindOldAccountsPage })))
 const BillingCompletePage = lazy(() => import('./pages/BillingCompletePage').then((module) => ({ default: module.BillingCompletePage })))
 
 function RouteLoading() {
@@ -51,6 +52,7 @@ export default function App() {
           <Route path="/privacy" element={<PrivacyPage />} />
           <Route path="/terms" element={<TermsPage />} />
           <Route path="/refunds" element={<RefundPolicyPage />} />
+          <Route path="/find-old-accounts" element={<FindOldAccountsPage />} />
           <Route element={<ProtectedRoute />}>
             <Route path="/billing/complete" element={<BillingCompletePage />} />
             <Route path="/dashboard" element={<DashboardLayout />}>

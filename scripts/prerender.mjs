@@ -17,7 +17,37 @@ const PORT = 4173;
 
 // Public routes worth prerendering for search engines and AI crawlers.
 // Add more paths here later if you add more public marketing/legal pages.
-const ROUTES = ['/', '/privacy', '/terms'];
+const ROUTES = ['/', '/privacy', '/terms', '/find-old-accounts'];
+
+// Routes with their own search title/description. `heading` is text that must
+// be on the page before it is saved, so a loading screen is never captured.
+const ROUTE_META = {
+  '/find-old-accounts': {
+    title: 'How to Find Your Old Usernames and Forgotten Accounts | EchoTrace',
+    description:
+      'Seven free ways to find your old usernames and forgotten online accounts, using your email, saved passwords, and a few simple searches.',
+    heading: 'How to Find Your Old Usernames and Forgotten Accounts',
+  },
+};
+
+function applyRouteMeta(html, route, { title, description }) {
+  const url = `https://www.echo-trace.com${route}`;
+  const edits = [
+    [/<title>[^<]*<\/title>/, `<title>${title}</title>`],
+    [/(<link rel="canonical" href=")[^"]*/, `$1${url}`],
+    [/(<meta property="og:url" content=")[^"]*/, `$1${url}`],
+    [/(<meta property="og:type" content=")[^"]*/, '$1article'],
+    [/(<meta name="description" content=")[^"]*/, `$1${description}`],
+    [/(<meta property="og:title" content=")[^"]*/, `$1${title}`],
+    [/(<meta property="og:description" content=")[^"]*/, `$1${description}`],
+    [/(<meta name="twitter:title" content=")[^"]*/, `$1${title}`],
+    [/(<meta name="twitter:description" content=")[^"]*/, `$1${description}`],
+  ];
+  return edits.reduce((result, [pattern, replacement]) => {
+    if (!pattern.test(result)) throw new Error(`Could not set ${pattern} for ${route}`);
+    return result.replace(pattern, replacement);
+  }, html);
+}
 
 const MIME_TYPES = {
   '.html': 'text/html',
@@ -64,11 +94,22 @@ async function prerenderRoute(browser, route, attempt = 1) {
       { timeout: 30000 }
     );
 
+    const meta = ROUTE_META[route];
+    if (meta) {
+      await page.waitForFunction(
+        (heading) => document.querySelector('h1')?.textContent?.includes(heading),
+        { timeout: 30000 },
+        meta.heading
+      );
+    }
+
     // Small buffer for any final paint/layout.
     await new Promise((r) => setTimeout(r, 500));
 
     let html = await page.content();
     await page.close();
+
+    if (meta) return applyRouteMeta(html, route, meta);
 
     // The canonical/OG URL in the template is hardcoded to the homepage.
     // Swap it for this route's actual URL so each page doesn't look

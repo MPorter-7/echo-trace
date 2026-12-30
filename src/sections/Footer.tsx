@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { Link } from 'react-router'
 
 const PRODUCT_LINKS = [
@@ -9,12 +10,21 @@ const PRODUCT_LINKS = [
 ]
 
 function scrollToHash(event: React.MouseEvent<HTMLAnchorElement>, href: string) {
-  event.preventDefault()
   const el = document.querySelector(href)
-  if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  // On other pages the section isn't here, so let the link open the homepage.
+  if (!el) return
+  event.preventDefault()
+  el.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 
 export function Footer() {
+  // Arriving from another page via /#section: the section only exists once
+  // React has rendered, so scroll to it here.
+  useEffect(() => {
+    const link = PRODUCT_LINKS.find(({ href }) => href === window.location.hash)
+    if (link) document.querySelector(link.href)?.scrollIntoView({ block: 'start' })
+  }, [])
+
   return (
     <footer className="border-t border-night-border bg-midnight px-5 py-14 md:px-10 lg:px-20">
       <div className="mx-auto max-w-content">
@@ -33,7 +43,7 @@ export function Footer() {
               {PRODUCT_LINKS.map((link) => (
                 <li key={link.href}>
                   <a
-                    href={link.href}
+                    href={`/${link.href}`}
                     onClick={(event) => scrollToHash(event, link.href)}
                     className="text-body-s text-slate-400 transition-colors hover:text-white"
                   >
@@ -41,6 +51,12 @@ export function Footer() {
                   </a>
                 </li>
               ))}
+              <li>
+                {/* Full page load on purpose: opens at the top with the guide's own title. */}
+                <a href="/find-old-accounts" className="text-body-s text-slate-400 transition-colors hover:text-white">
+                  Find your old accounts
+                </a>
+              </li>
             </ul>
           </div>
 
