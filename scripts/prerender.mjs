@@ -33,13 +33,17 @@ const MIME_TYPES = {
 
 function startStaticServer() {
   const server = createServer(async (req, res) => {
-    let filePath = path.join(DIST_DIR, req.url === '/' ? 'index.html' : req.url);
     // Route pages written by `vite build` already carry their own search details.
-    const routePage = path.join(filePath, 'index.html');
-    if (req.url !== '/' && existsSync(routePage)) {
-      filePath = routePage;
-    } else if (!existsSync(filePath) || filePath.endsWith('/')) {
-      filePath = path.join(DIST_DIR, 'index.html');
+    const route = Object.keys(ROUTE_META).find((known) => known === req.url);
+    let filePath = path.join(DIST_DIR, 'index.html');
+    if (route) {
+      filePath = path.join(DIST_DIR, route, 'index.html');
+    } else {
+      // Only serve real files that sit inside dist/; anything else gets the app.
+      const requested = path.resolve(DIST_DIR, `.${req.url}`);
+      if (requested.startsWith(DIST_DIR + path.sep) && existsSync(requested) && !req.url.endsWith('/')) {
+        filePath = requested;
+      }
     }
     try {
       const data = await readFile(filePath);
