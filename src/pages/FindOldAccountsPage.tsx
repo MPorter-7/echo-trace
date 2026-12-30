@@ -1,17 +1,8 @@
-import { useEffect } from 'react'
 import { Link } from 'react-router'
 import { Footer } from '../sections/Footer'
 
-// Search-engine title/description for this page live in scripts/prerender.mjs.
-const PAGE_TITLE = 'How to Find Your Old Usernames and Forgotten Accounts | EchoTrace'
-
+// Search-engine title and description live in scripts/route-meta.mjs.
 export function FindOldAccountsPage() {
-  useEffect(() => {
-    const previousTitle = document.title
-    document.title = PAGE_TITLE
-    return () => { document.title = previousTitle }
-  }, [])
-
   return (
     <div className="min-h-screen bg-midnight text-slate-300">
       <main className="px-5 pb-24 pt-10">
